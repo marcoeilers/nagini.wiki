@@ -229,7 +229,7 @@ t2.start(o.bar, o.baz)  # getMethod(t2) can be either o.bar or o.baz
 Starting a thread will 
 * consume the permission ``MayStart(t)`` to start it
 * check the precondition of ``getMethod(t)`` and consume the permissions in it
-* generate the knowledge that ``MayJoin(t)`` is true if the target function promises to terminate (see below), which is required to join the thread
+* generate the knowledge that ``Joinable(t)`` is true if the target function promises to terminate (see below), which is required to join the thread
 * create a permission to ``ThreadPost(t)`` which represents a permission to assume the target function's postcondition when joining the thread.
 
 If the postcondition of the thread's target function contains ``Old()`` expressions (see above), those will be evaluated when starting the thread, and their values will be stored in the thread object. Assertions about this can be expressed using the ``getOld`` contract function. As an example, after a starting a thread whose target is the following function:
@@ -256,7 +256,7 @@ one could assert that ``getOld(t, arg(0).value) == 4`` and ``getOld(t, arg(1).va
 t.join(o.bar, o.baz)  # actual target function must be in the list
 ```
 
-Joining a thread requires the knowledge that the thread may be joined (expressed as ``MayJoin(t)``). If some permission amount to ``ThreadPost(t)`` is held when joining a thread, that permission will be consumed, and the thread's target function's postcondition will be assumed. If only a partial permission to ``ThreadPost(t)`` was held, the permissions in the postcondition will only partially be received.
+Joining a thread requires the knowledge that the thread can be joined (expressed as ``Joinable(t)``). If some permission amount to ``ThreadPost(t)`` is held when joining a thread, that permission will be consumed, and the thread's target function's postcondition will be assumed. If only a partial permission to ``ThreadPost(t)`` was held, the permissions in the postcondition will only partially be received.
 
 ## Locks
 Contract functions related to locks can be imported as follows:
