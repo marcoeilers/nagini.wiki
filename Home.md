@@ -119,6 +119,12 @@ for e in l:
 
 ``Unfolding(a, e)``, where ``a`` must refer to a predicate (e.g. ``Acc(pred(x), 1/2)`` or ``pred(x)``), evaluates the expression ``e`` in a context where the predicate ``a`` refers to is temporarily unfolded.
 
+### Checking assertions
+
+Nagini checks that assertions expressed using Python's standard ``assert`` statement will always succeed. Additionally, Nagini offers its own function ``Assert(a)`` which can be used to check spatial assertions, whereas ``assert`` may only be used with ordinary boolean expressions. In particular, ``Assert(Acc(x.f))`` succeeds iff the current context holds a permission to ``x.f`` (but does not change the state; the permission is not given away), whereas ``assert Acc(x.f)`` will be reported as malformed.
+
+Nagini also has a function ``Assume(e)`` which can be thought of as killing all traces for which ``e`` is not true. Like ``assert`` and unlike ``Assert``, ``Assume`` cannot be used with spatial assertions.
+
 ## Pure functions and predicates
 
 By using specific decorators, normal functions can be declared to be either _pure_ (side-effect free) functions, which can be used in contracts, or _predicates_, which can be used to abstract over assertions.
