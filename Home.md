@@ -339,7 +339,7 @@ The methodology for verifying IO is based on [Penninckx et al.](https://lirias.k
 
 All contract functions referenced in this part can be imported as follows:
 ```
-from nagini_contracts.io import *
+from nagini_contracts.io_contracts import *
 ```
 
 ## Declaring basic IO operations
