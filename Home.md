@@ -1,3 +1,5 @@
+This page explains the basic concepts behind Nagini's specification language. For some examples of programs with specifications, have a look at the [examples](https://github.com/marcoeilers/nagini/tree/master/tests/functional/verification/examples) included in the test suite.
+
 Nagini defines its own specification language in the form of a contract library. The library can be imported as follows:
 ```
 from nagini_contracts.contracts import *
