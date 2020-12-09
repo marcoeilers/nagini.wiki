@@ -62,9 +62,9 @@ In method ``writeBalance_fixed``, this code also uses the declassification state
 
 ## Lock invariants and value-dependent specifications
 
-The following example (SecC CAV) shows concurrent code that uses a lock. Locks have to declare an invariant (by defining a predicate named 'invariant') that describes the heap locations protected by the lock. Lock invariants (like all predicates) can contain information flow assertions. This invariant can refer to the object protected by the lock via the ``get_locked()`` function. Acquiring the lock gives a thread the permissions in the lock, and releasing it forces it to give them back and reestablish the invariant.
+The following example (SecC CAV) shows concurrent code that uses a lock. Locks have to declare an invariant (by defining a predicate named 'invariant') that describes the permissions held by the lock. Lock invariants (like all predicates) can contain information flow assertions. This invariant can refer to the object protected by the lock via the ``get_locked()`` function. Acquiring the lock gives a thread the permissions in the lock, and releasing it forces it to give them back and reestablish the invariant.
 
-In the example, the lock invariant contains a value-dependent specification: ``Implies(not self.get_locked().is_classified, Low(self.get_locked().data))`` means that the locked object's ``data`` field is low **if** its ``is_classified`` field is true.
+In the example, the lock invariant contains a value-dependent specification: ``Implies(not self.get_locked().is_classified, Low(self.get_locked().data))`` means that the locked object's ``data`` field is low **if** its ``is_classified`` field is true, i.e., that its sensitivity depends on the value of the ``is_classified`` field.
 
 ```python
 from nagini_contracts.contracts import *
