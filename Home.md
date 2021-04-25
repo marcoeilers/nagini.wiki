@@ -471,3 +471,40 @@ from nagini_contracts.io_builtins import *
 * The IO operation ``no_op_io``, implemented by the function ``NoOp``, does exactly what its name implies, nothing. 
 * The IO operation ``split_io``, implemented by ``Split``, takes a single token and returns two output tokens. This can be used to specify two sequences of IO operations which are to be executed in parallel, or in an arbitrary order.
 * The IO operation ``join_io``, implemented by ``Join``, does the opposite and takes two input tokens and returns only one. This is useful for specifying that two independent sequences of IO operations must both be finished before performing the following IO.
+
+# Secure Information Flow
+
+Nagini can verify different forms of information flow security by using an encoding based on modular product programs. 
+This option has to be enabled explicitly by using the command line option ``--sif`` or ``--sif=true`` (for ordinary non-interference), ``--sif=poss`` (for possibilistic non-interference), or ``--sif=prob`` (for probabilistic non-interference). The latter two options can be used to verify concurrent programs, whereas ordinary non-interference can only be proved for sequential programs.
+
+Note that using any of these options comes with a performance penalty, so they should be used only when a proof of information flow security is actually desired.
+
+Contracts for information flow security consist of one main assertion, ``Low(e)``. The former states that the sensitivity of expression ``e`` is low, i.e., the value of ``e`` is not secret. Here is an example:
+
+```
+def leak(x: int, secret: bool) -> int:
+    Requires(Low(x))
+    Ensures(Low(Result()))
+    if secret:
+        return 15
+    return x
+```
+The contract of this function states that it may only be called with non-secret values for ``x`` (but, implicitly, since it has no such constraint, ``secret`` may contain secret data), and that under this assumption, the result it returns will be non-secret. The function actually does not fulfill this contract, since, if ``x`` is not equal to 15, the result leaks whether ``secret`` is true (when the result is 15) or false (when the result is not 15).
+
+Low-assertions can be used in all kinds of specifications (in pre- and postconditions as shown above, in loop invariants, in predicates including lock invariants, and in quantifiers, e.g. to state that every element of a list is low) except in pure functions. 
+
+The assertion ``LowVal(e)`` has a similar function as ``Low(e)``, but states that, if ``e`` is a built-in type like ``int`` or ``bool``, its _value_ is low, whereas the concrete reference might not be. As an example, a variable of type ``int`` could, depending on a secret, refer to either ``True`` (since booleans are integers in Python 3) or to the integer object 1; in this case, its reference is not low, since depending on the secret it points to an integer object or a boolean object, but its integer value, which is 1 in both cases, is low (and therefore the result of any subsequent computations it might be used in is as well). 
+
+The assertion ``LowEvent()`` states that the control flow at the current position is low, i.e., whether and how often the program flow gets to the current position in the program does not depend on secret data. Any function that produces observable effects, e.g. a ``print`` function, should demand in its precondition that its execution is a low event. This prevents situations like
+```
+if secret:
+    print(0)
+```
+that leak whether the secret is true or not through the fact that 0 is either printed or not. This program will be rejected if ``print`` has ``Requires(LowEvent())`` in its precondition, since the control flow at the point where the call is made is influenced by the secret. (In addition, one would of course usually demand ``Requires(Low(x))`` for the function's parameter ``x``).
+
+These were the main specification constructs for ordinary non-interference. For different kinds of non-interference, there are additional proof obligations:
+* To prove termination-sensitive non-interference, one can use assertions of the form ``TerminatesSif(e1, e2)`` in preconditions and loop invariants, which state that the current function or loop terminates if and only if ``e1`` is true. Nagini will prove that 1) the loop indeed terminates if ``e1`` is initially true (by using ``e2`` as a ranking function), 2) that the loop indeed does not terminate if ``e1`` is initially false, 3) that the control flow at the point where the loop is reached is low, and 4) that ``e1`` is low. Together, these proof obligations ensure that whether the function or loop leads the program to diverge or not does not depend on secret data.
+* For possibilistic non-interference, acquiring and releasing locks must be a low event. Additionally, loops must not introduce secret-dependent non-termination, meaning that the termination of a loop must not depend on a secret. This must be proved either by using ``TerminatesSif(e1, e2)`` as the _last_ part of the loop invariant, which generates the proof obligations explained above, or (if there is no such ``TerminatesSif`` invariant) by showing that the loop condition is always low.
+* For probabilistic non-interference, all control flow must be low, so Nagini will prove that e.g. all branch conditions, the receiver types of all dynamically-bound calls, and the types of all raised exceptions are low. As a consequence, ``LowEvent()`` is trivially true everywhere in this mode.
+
+More information about these specification constructs and the encoding used to prove them can be found in [our TOPLAS 2020 paper on the topic](http://pm.inf.ethz.ch/publications/getpdf.php?bibname=Own&id=EilersMuellerHitz19.pdf).
