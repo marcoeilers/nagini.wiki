@@ -1,7 +1,7 @@
 This page explains the basic concepts behind Nagini's specification language. For some examples of programs with specifications, have a look at the [examples](https://github.com/marcoeilers/nagini/tree/master/tests/functional/verification/examples) included in the test suite.
 
 Nagini defines its own specification language in the form of a contract library. The library can be imported as follows:
-```
+```python
 from nagini_contracts.contracts import *
 ```
 
@@ -12,29 +12,29 @@ Calls to the functions in this library will have no effect at runtime and can be
 ## Contract declarations
 
 ### Preconditions
-```
+```python
 Requires(a)
 ```
 
 Written at the beginning of a function, this denotes that the assertion ``a`` is the precondition of the current function. Multiple declarations of preconditions will be treated cumulatively, i.e.,
-```
+```python
 Requires(a1)
 Requires(a2)
 ```
 is equivalent to writing 
-```
+```python
 Requires(a1 and a2)
 ```
 
 ### Postconditions
 Regular postconditions are written like preconditions, but using the ``Ensures`` function
-```
+```python
 Ensures(a)
 ```
 at the beginning of a function, **after** the precondition. Alternatively, the postcondition can be declared at the end of a function.
 
 Exceptional postconditions can be declared after the ordinary ones using the ``Exsures`` function:
-```
+```python
 Exsures(MyException, a1)
 Exsures(MyException, a2)
 Exsures(OtherException, a3)
@@ -43,7 +43,7 @@ means that the current function is allowed to raise exceptions of type ``MyExcep
 
 ### Loop invariants
 Similar to pre- and postconditions, loop invariants can be declared at the start of a while or for loop using the ``Invariant`` function:
-```
+```python
 Invariant(a)
 ```
 
@@ -55,23 +55,23 @@ Assertions can be either side-effect free expressions of type ``bool``, includin
 In general, the assertion ``Acc(e1, e2)`` expresses an access permission amount ``e2`` to the location ``e1``. If ``e2`` is left out, this denotes a full permission.
 
 **Permissions to fields: ** The following two assertions express a full and a half permission to field ``f`` of object ``o``, respectively:
-```
+```python
 Acc(o.f), Acc(o.f, 1/2)
 ```
 
 **Permissions to predicates:** Similar to fields, one can express permissions to predicates (explained below). Optionally, the ``Acc`` can be left out in this case to denote a full permission. The following assertions denote a full, full and third permission to a predicate ``pred(x, y, z)``:
-```
+```python
 Acc(pred(x, y, z)), pred(x, y, z), Acc(pred(x, y, z), 1/3)
 ```
 
 **Permissions to built-in predicates:** Similarly to ordinary predicates, Nagini provides special built-in predicates ``list_pred``, ``dict_pred`` and ``set_pred`` that denote permissions to the contents of a list, dict or set, respectively. They can be expressed like permissions to ordinary predicates:
-```
+```python
 Acc(list_pred(l)), list_pred(l), Acc(list_pred(l), 1/4)
 ```
 Unlike ordinary predicates, these do not have to be folded or unfolded to be used.
 
 **Permissions to mutable global variables:** ``Acc`` can also be used to specify permissions to global variables which are assigned to in more than one location (i.e., are not constants):
-```
+```python
 Acc(g), Acc(g, 1/2)
 ```
 
@@ -79,14 +79,14 @@ Acc(g), Acc(g, 1/2)
 
 While permission expressions with ``Acc`` express that a permission to a currently existing field is held, two different kinds of assertions refer to fields that may not exist:
 
-```
+```python
 MayCreate(o, 'f')
 ```
 Represents the permission to create a currently not existing field named 'f' on object ``o``. This permission cannot be used for reading the field (as it does not exist). Assigning to ``o.f`` will consume this permission and create a permission ``Acc(o.f`` instead. 
 
 Class constructors (i.e., ``__init__`` methods) implicitly get ``MayCreate`` permissions for all fields assigned to within the class.
 
-```
+```python
 MaySet(o, 'f')
 ```
 Can be thought of as ``Acc(o.f) or MayCreate(o, 'f')`` (which cannot be expressed directly, since permissions must not be used in disjunctions). Allows assigning to the specified field, after which it will definitely exist. Functions that require this permission in their precondition can be called by callers that have either a normal permission or a permission to create the specified field.
@@ -109,7 +109,7 @@ The following functions represent expressions that can be used within assertions
 
 ``Previous(x)`` can be used in invariants of for loops and represents a list containing the elements that were already iterated over in previous iterations. The argument has to be the target of the for loop. Example:
 
-```
+```python
 res = []
 for e in l:
     Invariant(list_pred(res))
@@ -133,7 +133,7 @@ By using specific decorators, normal functions can be declared to be either _pur
 
 ### Pure functions
 A function can be declared to be pure by using the ``@Pure`` decorator. Pure functions must not have side-effects, meaning that they can call other pure functions but not impure ones, use recursion but not loops, and cannot allocate new heap objects. 
-```
+```python
 @Pure
 def func1(x: MyClass, y: MyClass) -> int:
     Requires(a1)
@@ -155,7 +155,7 @@ Pure functions can have preconditions including access permissions if they depen
 
 Predicates abstract over assertions. A function can be declared to be a predicate definition by using the ``@Predicate`` decorator; its type must be ``bool``. The body of a predicate has to be a single return statement returning the contents of the predicate.
 
-```
+```python
 @Predicate
 def pred(x: MyClass, i: int) -> bool:
     return a
@@ -163,7 +163,7 @@ def pred(x: MyClass, i: int) -> bool:
 
 Predicates can be passed around in pre- and postconditions like permissions to fields. A function can have a fractional permission to a predicate. Predicates can be exchanged for their bodies using ``Fold`` and ``Unfold`` statements:
 
-```
+```python
 @Predicate
 def pred(x: MyClass, i: int) -> bool:
     return Acc(x.f) and x.f == i
@@ -204,14 +204,14 @@ Nagini enables verification of finite blocking properties in concurrent programs
 ## Threads
 
 Nagini offers some special contract functions and extended APIs for verifying concurrent programs. Classes and functions related to thread verification can be imported as follows:
-```
+```python
 from nagini_contracts.thread import *
 ```
 
 This module defines its own ``Thread`` class with an API similar to that of Python's built-in ``Thread`` class. Code that is to be verified must use Nagini's thread class. 
 
 **Thread creation:** The thread constructor is identical to Python's built-in one. A thread created as follows
-```
+```python
 t = Thread(target=o.foo,
            args=(e1, e2, e3))
 ```
@@ -224,7 +224,7 @@ After creating a thread object, one can assert that
 
 **Thread start:** A thread can be started by calling the ``start`` method on the thread object. This method must be provided with a list of function references; the actual method that was passed to the thread during creation must be one of the functions in the list.
 
-```
+```python
 t.start(o.foo)  # t is known to point to method o.foo (see above)
 
 if b:
@@ -241,7 +241,7 @@ Starting a thread will
 * create a permission to ``ThreadPost(t)`` which represents a permission to assume the target function's postcondition when joining the thread.
 
 If the postcondition of the thread's target function contains ``Old()`` expressions (see above), those will be evaluated when starting the thread, and their values will be stored in the thread object. Assertions about this can be expressed using the ``getOld`` contract function. As an example, after a starting a thread whose target is the following function:
-```
+```python
 def add_and_zero_out(c1: Cell, c2: Cell) -> int:
     Requires(Acc(c1.value) and Acc(c2.value))
     Ensures(Acc(c1.value) and Acc(c2.value))
@@ -260,7 +260,7 @@ t.start(add_and_zero_out)
 one could assert that ``getOld(t, arg(0).value) == 4`` and ``getOld(t, arg(1).value) == 7``. In other words, the second argument to ``getOld`` should be an expression as it occurs in an old-expression in the target function's postcondition, where references to function parameter with index _i_ are replaced with ``arg(i)``.
 
 **Thread join:** Joining a thread has a similar syntax as starting it:
-```
+```python
 t.join(o.bar, o.baz)  # actual target function must be in the list
 ```
 
@@ -268,7 +268,7 @@ Joining a thread requires the knowledge that the thread can be joined (expressed
 
 ## Locks
 Contract functions related to locks can be imported as follows:
-```
+```python
 from nagini_contracts.lock import *
 ```
 Similarly to threads, Nagini requires that lock operations are performed using the ``Lock`` class defined in this module instead of Python's built-in one. Locks are associated with an invariant, which guards permissions for the state that is protected by the lock, and a level, which is used for preventing deadlocks: Locks may be acquired only in the order specified by their levels.
@@ -276,7 +276,7 @@ Similarly to threads, Nagini requires that lock operations are performed using t
 A lock's invariant can be specified by subclassing Nagini's ``Lock`` class and overriding the ``invariant`` predicate in this class. Inside this predicate, the invariant is to be specified in terms of the ``get_locked`` method, which returns a reference to the object whose fields are guarded by the lock.
 
 Example:
-```
+```python
 class DoubleCell:
     def __init__(self) -> None:
         self.val1 = 0
@@ -292,7 +292,7 @@ class DCLock(Lock[DoubleCell]):
 ```
 
 Locks can be created using a constructor call of the following form: 
-```
+```python
 dc = DoubleCell()
 l = DCLock(dc, above, below)
 ```
@@ -314,7 +314,7 @@ When calling ``l.release()``,
 ## Obligation contracts
 
 As mentioned before, finite blocking is achieved by reasoning about _obligations_ that must be eventually be fulfilled, particularly, obligations to terminate, and obligations to release a lock that is currently held. This is combined with reasoning about _levels_ of threads and locks. The required contract functions can be imported as follows:
-```
+```python
 from nagini_contracts.obligations import *
 ```
 
@@ -340,7 +340,7 @@ Contracts about IO behavior have the form of petri nets. Performing an IO operat
 The methodology for verifying IO is based on [Penninckx et al.](https://lirias.kuleuven.be/bitstream/123456789/478356/3/esop2015-ioverif.pdf) but extended to verify liveness as well ([Astrauskas](https://www.ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Vytautas_Astrauskas_MA_report.pdf)).
 
 All contract functions referenced in this part can be imported as follows:
-```
+```python
 from nagini_contracts.io_contracts import *
 ```
 
@@ -348,7 +348,7 @@ from nagini_contracts.io_contracts import *
 
 A basic (atomic) IO operation can be declared as follows:
 
-```
+```python
 @IOOperation
 def write_int_io(
         t_pre: Place,
@@ -360,7 +360,7 @@ def write_int_io(
 This declares that there is an IO operation ``write_int_io`` which has one input place (every IO operation does), one input parameter, no return value (return values are marked by `` = Result()``), and one output place (like every IO operation). The IO operation is non-blocking, i.e., it always terminates. 
 
 As another example, the following IO operation has no input parameters, returns an integer value, and may not terminate: 
-```
+```python
 @IOOperation
 def read_int_io(
         t_pre: Place,
@@ -377,7 +377,7 @@ Contracts about IO behavior have the following components:
 * An assertion ``write_int_io(p1, 5, p2)`` (or similar for any other IO operation) specifies that if the execution is in place ``p1``, it may perform the IO operation ``write_int_io`` with the argument ``5``, and after doing so it will be in place ``p2``. 
 
 Using these components, library functions that perform basic IO operations can be given specifications that state they perform them:
-```
+```python
 def write_int(t1: Place, value: int) -> Place:
     IOExists1(Place)(
         lambda t2: (
@@ -395,7 +395,7 @@ def write_int(t1: Place, value: int) -> Place:
 IOExists existentially quantifies over the specified number of variables. This contract declares that to invoke ``write_int``, the execution must currently be in place ``t1`` and must have a permission to perform the IO operation ``write_int_io`` with the given argument value from that place, and that there is some existentially quantified place ``t2`` in which the execution will end up after performing this IO operation, and ``write_int`` returns this place. 
 
 The reason for existential quantification is more obvious when talking about an IO operation with a return value:
-```
+```python
 def read_int(t1: Place) -> Tuple[Place, int]:
     IOExists2(Place, int)(
         lambda t2, value: (
@@ -415,7 +415,7 @@ Here, the return value of ``read_int_io`` is existentially quantified, since the
 
 When verifying functions that perform IO operations, contracts are expressed in the same way. This is what a Hello World function looks like in our framework:
 
-```
+```python
 def hello(t1: Place) -> Place:
     IOExists1(Place)(
         lambda t2: (
@@ -443,7 +443,7 @@ As a result, IO contracts constrain the IO behavior of a program in two ways: Pr
 
 Composite IO operations are IO operations made up of basic ones; they serve to summarize common IO patterns, and can express repetition via recursion. As an example, the following composite IO operation first performs and accept, then a read_all, then an output and then a close operation before calling itself recursively (i.e., starting again from the beginning):
 
-```
+```python
 @IOOperation
 def listener_loop_io(
         t_pre: Place,
@@ -464,7 +464,7 @@ Composite IO operations can only be declared to be terminating if all their part
 ## Built-in IO operations
 
 Nagini pre-defines three important IO operations, which can be imported as follows:
-```
+```python
 from nagini_contracts.io_builtins import *
 ```
 
@@ -481,7 +481,7 @@ Note that using any of these options comes with a performance penalty, so they s
 
 Contracts for information flow security consist of one main assertion, ``Low(e)``. The former states that the sensitivity of expression ``e`` is low, i.e., the value of ``e`` is not secret. Here is an example:
 
-```
+```python
 def leak(x: int, secret: bool) -> int:
     Requires(Low(x))
     Ensures(Low(Result()))
@@ -496,7 +496,7 @@ Low-assertions can be used in all kinds of specifications (in pre- and postcondi
 The assertion ``LowVal(e)`` has a similar function as ``Low(e)``, but states that, if ``e`` is a built-in type like ``int`` or ``bool``, its _value_ is low, whereas the concrete reference might not be. As an example, a variable of type ``int`` could, depending on a secret, refer to either ``True`` (since booleans are integers in Python 3) or to the integer object 1; in this case, its reference is not low, since depending on the secret it points to an integer object or a boolean object, but its integer value, which is 1 in both cases, is low (and therefore the result of any subsequent computations it might be used in is as well). 
 
 The assertion ``LowEvent()`` states that the control flow at the current position is low, i.e., whether and how often the program flow gets to the current position in the program does not depend on secret data. Any function that produces observable effects, e.g. a ``print`` function, should demand in its precondition that its execution is a low event. This prevents situations like
-```
+```python
 if secret:
     print(0)
 ```
