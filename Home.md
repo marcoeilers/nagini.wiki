@@ -9,6 +9,32 @@ Calls to the functions in this library will have no effect at runtime and can be
 
 # General contracts
 
+Nagini performs function-modular verification, which means that when verifying a program involving a function call, by default, Nagini only relies on the specification of the called function, not its implementation. This is the reason why the following program does not verify:
+
+```python
+def returnsFive() -> int:
+  return 5
+
+def caller() -> None:
+  x = returnsFive()
+  assert x == 5  # Nagini cannot prove this
+```
+
+To verify the caller, ``returnsFive`` needs to be annotated with a _postcondition_ using the ``Ensures`` keyword, as described below:
+
+```python
+def returnsFive() -> int:
+  Ensures(Result() == 5)
+  return 5
+```
+Alternatively, functions that should not be verified independently can be marked with the ``@Inline`` decorator; calls to these functions are then simply inlined and they do not need any separate specifications (except possibly loop invariants).
+
+```python
+@Inline
+def returnsFive() -> int:
+  return 5
+```
+
 ## Contract declarations
 
 ### Preconditions
