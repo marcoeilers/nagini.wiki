@@ -121,11 +121,23 @@ Can be thought of as ``Acc(o.f) or MayCreate(o, 'f')`` (which cannot be expresse
 
 ``Implies(e1, a2)`` denotes that assertion ``a2`` holds if boolean expression ``e1`` is true.
 
-``Forall(iterable, lambda x: a)`` denotes that assertion ``a`` is true for every element ``x`` in the iterable ``iterable``. In particular, ``a`` can contain permission assertions, meaning that those permissions are held for every element in the iterable. An alternative version, ``Forall(type, lambda x: a)`` states that ``a`` holds for every object ``x`` of type ``type`` (e.g., ``Forall(int, lambda x: x < 2 or x > 0)``. Note that that includes all instances of ``type``or its subtypes, so quantifying over all ``int``s includes the booleans, since ``bool`` is a subtype of ``int``. 
+``Forall(iterable, lambda x: a)`` denotes that assertion ``a`` is true for every element ``x`` in the iterable ``iterable``. In particular, ``a`` can contain permission assertions, meaning that those permissions are held for every element in the iterable. An alternative version, ``Forall(type, lambda x: a)`` states that ``a`` holds for every object ``x`` of type ``type`` (e.g., ``Forall(int, lambda x: x < 2 or x > 0)``). Note that this quantifies over all instances of ``type`` *and its subtypes*; see [Common pitfalls](#common-pitfalls) below.
 
 For nested quantifiers, it is recommended to use function ``ForallN`` that directly quantify over ``N`` variables, instead of nesting ``Forall`` calls. For example, ``Forall2(int, int, lambda x, y: Implies(x > 0 and y > x, y > 1))`` is always true.
 
-An advanced version ``Forall(iterable, lambda x: (a, list_of_triggers))`` (or analogous for the versions with types and multiple quantified variables) allows to specify when the forall quantifier should be instantiated by the underlying SMT solver. ``list_of_triggers`` is a list of lists of trigger expressions; as an example, with ``[[l[x]], [f(x), g(x)]]`` the quantifier will be instantiated if the SMT solver either sees the pattern ``l[x]`` or both ``f(x)`` and ``g(x)``.
+An advanced version ``Forall(iterable, lambda x: (a, list_of_triggers))`` (or analogous for the versions with types and multiple quantified variables) allows to specify when the forall quantifier should be instantiated by the underlying SMT solver. ``list_of_triggers`` is a list of lists of trigger expressions; as an example, with ``[[l[x]], [f(x), g(x)]]`` the quantifier will be instantiated if the SMT solver either sees the pattern ``l[x]`` or both ``f(x)`` and ``g(x)``. Triggers are optional: if none are given, Nagini attempts to infer suitable ones, though supplying them explicitly is often a good idea (see [Common pitfalls](#common-pitfalls)).
+
+``Exists(iterable, lambda x: a)`` is the existential counterpart of ``Forall``: it denotes that assertion ``a`` holds for *some* element ``x`` of the iterable, and ``Exists(type, lambda x: a)`` that it holds for some object of the given type (again including its subtypes). As for ``Forall``, triggers are optional and can be supplied via the ``Exists(type, lambda x: (a, list_of_triggers))`` form; for example, ``Exists(int, lambda i: (i >= 0 and i < len(r) and r[i] > 3, [[r[i]]]))`` states that the list ``r`` contains an element greater than 3.
+
+### Common pitfalls
+
+A few behaviours regularly surprise users (and are worth keeping in mind when writing specifications, including with the help of an AI agent):
+
+* **Quantifying over a type also quantifies over its subtypes.** ``Forall(int, lambda x: ...)`` (and ``Exists(int, ...)``) ranges over *all* instances of ``int`` and every subtype of it. Since ``bool`` is a subtype of ``int`` in Python, this includes ``True`` and ``False``; it also includes instances of any user-defined subclass of ``int``. If you mean "for every element of a list ``l``", quantify over the iterable (``Forall(l, lambda x: ...)``) or guard the body with the intended bounds (e.g. ``Implies(0 <= i and i < len(l), ...)``).
+
+* **Nested ``Forall`` and trigger inference.** Prefer ``Forall2``/``ForallN`` over manually nesting ``Forall`` calls. Trigger inference can fail for the *outer* quantifier of a manual nest, in which case the assertion may fail to verify even when it is (vacuously) true. If you do nest ``Forall`` manually, supply a trigger at each level.
+
+* **Function-modular verification.** As noted [at the top](#general-contracts), calls to impure functions are reasoned about using only the callee's *specification*, not its body. When a call site fails to verify, the cause is usually a missing or too-weak postcondition on the callee rather than a wrong implementation. (Pure functions are the exception: their definitions are visible to callers, unless marked ``@Opaque``.)
 
 ### Contract expressions
 
@@ -145,9 +157,11 @@ for e in l:
     res.append(e)
 ```
 
-``ToSeq(e)`` can be used to convert one of the built-in containers to a pure Sequence (see below).
+``ToSeq(e)`` can be used to convert one of the built-in containers to a pure ``PSeq`` (see below).
 
 ``Unfolding(a, e)``, where ``a`` must refer to a predicate (e.g. ``Acc(pred(x), 1/2)`` or ``pred(x)``), evaluates the expression ``e`` in a context where the predicate ``a`` refers to is temporarily unfolded.
+
+``Let(e1, T, lambda x: e2)`` binds the (pure) expression ``e1`` to ``x`` and evaluates ``e2`` with that binding — i.e. "let x = e1 in e2". The middle argument ``T`` is the *type of the result* ``e2`` (not of ``x``). This is useful to avoid repeating a subexpression within an assertion; for example, ``Let(5, int, lambda x: x + 34)`` denotes ``39``.
 
 ### Checking assertions
 
@@ -177,7 +191,30 @@ def func2(x: MyClass, y: MyClass) -> int:
 ```
 The body of a pure function has to be expressible as a single expression. It can either be a single return statement, or a simple block containing only variable assignments, return statements, and conditionals.
 
-Pure functions can have preconditions including access permissions if they depend on the heap but usually do not need postconditions: Unlike impure functions, pure functions are not treated modularly; code calling pure functions can see their definitions. Additionally, pure functions cannot consume permissions, and therefore their postconditions do not have to (and must not) state which permissions they give back to their callers.
+Pure functions can have preconditions including access permissions if they depend on the heap but usually do not need postconditions: Unlike impure functions, pure functions are not treated modularly; code calling pure functions can see their definitions. Marking a pure function ``@Opaque`` hides its body, so that callers only see its postcondition instead; the definition can still be exposed at an individual call site by wrapping the call in ``Reveal(...)``, which is useful to keep the SMT solver from unfolding expensive definitions everywhere. Additionally, pure functions cannot consume permissions, and therefore their postconditions do not have to (and must not) state which permissions they give back to their callers.
+```python
+@Pure
+@Opaque
+def plus_four(i: int) -> int:
+    Ensures(Result() > i)
+    return i + 4
+
+def client() -> None:
+    a = plus_four(2)          # only knows a > 2 (from the postcondition)
+    b = Reveal(plus_four(2))  # additionally knows b == 6
+```
+
+In a pure-function context, the *amount* of a permission is irrelevant: ``Requires(Acc(x.f))`` and ``Requires(Acc(x.f, 1/2))`` mean the same thing, namely that the caller holds *some* positive permission to ``x.f`` (which is all a pure function needs in order to read it).
+
+A recursive pure function can be proved to terminate by giving a termination measure with ``Decreases(measure)`` (only allowed in pure functions). Across a recursive call, ``measure`` must strictly decrease with respect to a well-founded order; it is typically an integer expression, but may also be a predicate instance (e.g. ``Decreases(tree(n))`` for recursion over a linked structure). An optional second argument restricts when termination is required, e.g. ``Decreases(i, i >= 0)``. Using ``Decreases(None)`` asserts termination without checking a measure. (For terminating *impure* methods, see ``MustTerminate`` under [Obligation contracts](#obligation-contracts) instead.)
+```python
+@Pure
+def fac(i: int) -> int:
+    Decreases(i)
+    if i <= 1:
+        return 1
+    return i * fac(i - 1)
+```
 
 ### Predicates
 
@@ -209,9 +246,9 @@ When declared within classes, predicates are interpreted as **predicate families
 
 ## Datatypes
 
-Nagini's contract library defines the types ``Sequence`` and ``PSet`` that represent pure (stateless) sequences and sets, respectively. They can be created with constructor calls ``Sequence(e1, e2, e3)`` and ``PSet(e1, e2, e3)`` to create a sequence or set containing the elements ``e1``, ``e2`` and ``e3``. 
+Nagini's contract library defines the types ``PSeq`` and ``PSet`` that represent pure (stateless) sequences and sets, respectively. They can be created with constructor calls ``PSeq(e1, e2, e3)`` and ``PSet(e1, e2, e3)`` to create a sequence or set containing the elements ``e1``, ``e2`` and ``e3``. The library also provides ``PByteSeq`` (a pure sequence of bytes) and ``PMultiset`` (a pure multiset).
 
-Sequences offer the operations 
+``PSeq`` offers the operations 
 * ``__add__`` - sequence concatenation
 * ``__getitem__``  - index lookup
 * ``__len__`` - sequence length
@@ -348,7 +385,7 @@ from nagini_contracts.obligations import *
 
 Nagini currently supports two kinds of obligations (in addition to IO tokens, see below):
 
-``MustTerminate(e)``, where ``e`` must be an integer expression, declares an obligation to terminate. When used in a precondition (``Requires(MustTerminate(n))``), a function promises to its caller to terminate within _n_ steps; it can only call other functions that terminate in less than _n_ steps, and all its loops must promise to terminate as well. When used in a loop invariant (``Invariant(MustTerminate(n))``), the loop promises to terminate in _n_ iterations; the value of the expression _n_ must decrease with every iteration while staying non-negative.
+``MustTerminate(e)``, where ``e`` must be an integer expression, declares an obligation to terminate. When used in a precondition (``Requires(MustTerminate(n))``), a function promises to its caller to terminate within _n_ steps; it can only call other functions that terminate in less than _n_ steps, and all its loops must promise to terminate as well. When used in a loop invariant (``Invariant(MustTerminate(n))``), the loop promises to terminate in _n_ iterations; the value of the expression _n_ must decrease with every iteration while staying non-negative. Note that ``MustTerminate`` applies to impure methods; to prove that a recursive *pure* function terminates, use ``Decreases`` instead, described under [Pure functions](#pure-functions).
 
 ``MustTerminate(l, e)``, where ``l`` is a reference to a lock and ``n`` is a measure, declares an obligation to release the currently held lock ``l``. While holding such an obligation, only terminating operations may be performed unless they promise to fulfill the obligation; in particular, other functions may only be called if they terminate or if they take the obligation to release the lock in their precondition with a lower measure. 
 
