@@ -121,15 +121,17 @@ Can be thought of as ``Acc(o.f) or MayCreate(o, 'f')`` (which cannot be expresse
 
 ``Implies(e1, a2)`` denotes that assertion ``a2`` holds if boolean expression ``e1`` is true.
 
-``Forall(iterable, lambda x: a)`` denotes that assertion ``e`` is true for every element ``x`` in the iterable ``e``. In particular, ``a`` can contain permission assertions, meaning that those permissions are held for every element in the iterable. 
+``Forall(iterable, lambda x: a)`` denotes that assertion ``a`` is true for every element ``x`` in the iterable ``iterable``. In particular, ``a`` can contain permission assertions, meaning that those permissions are held for every element in the iterable. An alternative version, ``Forall(type, lambda x: a)`` states that ``a`` holds for every object ``x`` of type ``type`` (e.g., ``Forall(int, lambda x: x < 2 or x > 0)``. Note that that includes all instances of ``type``or its subtypes, so quantifying over all ``int``s includes the booleans, since ``bool`` is a subtype of ``int``. 
 
-An advanced version ``Forall(iterable, lambda x: (a, list_of_triggers))`` allows to specify when the forall quantifier should be instantiated by the underlying SMT solver. ``list_of_triggers`` is a list of lists of trigger expressions; as an example, with ``[[l[x]], [f(x), g(x)]]`` the quantifier will be instantiated if the SMT solver either sees the pattern ``l[x]`` or both ``f(x)`` and ``g(x)``.
+For nested quantifiers, it is recommended to use function ``ForallN`` that directly quantify over ``N`` variables, instead of nesting ``Forall`` calls. For example, ``Forall2(int, int, lambda x, y: Implies(x > 0 and y > x, y > 1))`` is always true.
+
+An advanced version ``Forall(iterable, lambda x: (a, list_of_triggers))`` (or analogous for the versions with types and multiple quantified variables) allows to specify when the forall quantifier should be instantiated by the underlying SMT solver. ``list_of_triggers`` is a list of lists of trigger expressions; as an example, with ``[[l[x]], [f(x), g(x)]]`` the quantifier will be instantiated if the SMT solver either sees the pattern ``l[x]`` or both ``f(x)`` and ``g(x)``.
 
 ### Contract expressions
 
 The following functions represent expressions that can be used within assertions:
 
-``Result()`` can be used in postconditions to represent the result returned by a function. Must not be used anywhere else, nor in postconditions of functions of type ``None``.
+``Result()`` can be used in postconditions to represent the result returned by a function. Must not be used anywhere else, nor in postconditions of functions of type ``None``. Alternatively, ``ResultT(type)`` can be used to refer to a result of type ``type``, which can be useful to avoid problems due to ``Any`` types.
 
 ``Old(e)`` can be used in postconditions and invariants and represents the value of expression ``e`` evaluated in the pre-state (i.e., at the beginning of the function). 
 
