@@ -246,7 +246,7 @@ When declared within classes, predicates are interpreted as **predicate families
 
 ## Datatypes
 
-Nagini's contract library defines the types ``PSeq`` and ``PSet`` that represent pure (stateless) sequences and sets, respectively. They can be created with constructor calls ``PSeq(e1, e2, e3)`` and ``PSet(e1, e2, e3)`` to create a sequence or set containing the elements ``e1``, ``e2`` and ``e3``. The library also provides ``PByteSeq`` (a pure sequence of bytes) and ``PMultiset`` (a pure multiset).
+Nagini's contract library defines the (ghost) types ``PSeq`` and ``PSet`` that represent pure (stateless) sequences and sets, respectively. They can be created with constructor calls ``PSeq(e1, e2, e3)`` and ``PSet(e1, e2, e3)`` to create a sequence or set containing the elements ``e1``, ``e2`` and ``e3``. The library also provides ``PByteSeq`` (a pure sequence of bytes) and ``PMultiset`` (a pure multiset).
 
 ``PSeq`` offers the operations 
 * ``__add__`` - sequence concatenation
@@ -261,6 +261,131 @@ PSet offers
 * ``-`` - setminus
 * ``__contains__`` - membership test
 * ``__len__`` - cardinality
+
+# Ghost code
+
+Ghost code is code that exists only for the sake of verification: it may be used to state and prove
+specifications, but it must not influence what the program computes. Nagini checks that ghost code and
+regular code do not interfere, which guarantees that all ghost code can be erased again without changing
+the behaviour of the program. Running Nagini with the ``--extraction`` option prints the verified program
+with all ghost code removed.
+
+## Ghost types
+
+The pure datatypes ``PSeq``, ``PByteSeq``, ``PSet`` and ``PMultiset`` are *ghost types*: their values
+exist only during verification. So are the aliases ``GInt``, ``GFloat``, ``GComplex``, ``GBool`` and
+``GStr``, which stand for ``int``, ``float``, ``complex``, ``bool`` and ``str`` and are used to declare
+that a value of an otherwise ordinary type is ghost.
+
+Further ghost types are introduced by marking a type alias with ``MarkGhost``:
+```python
+GIntList = List[int]
+MarkGhost(GIntList)
+```
+``MarkGhost`` accepts a type alias and may be applied to each alias only once. ``GIntList`` describes the
+same values as ``List[int]``, but declares them to be ghost. A type is also ghost if it is a collection of
+ghost values, e.g. ``List[PSeq[int]]``.
+
+## Ghost elements
+
+A local variable, argument, field or global variable is ghost if it is declared with a ghost type:
+```python
+steps: GIntList = []            # a ghost variable
+def sum(l: List[int], seen: GInt) -> None: ...   # a ghost argument
+```
+No annotation is needed when the type of a variable is a ghost type by itself, since Nagini then infers
+that the variable is ghost:
+```python
+s = ToSeq(l)                    # s is a PSeq and therefore ghost
+```
+Functions and classes are declared ghost with the ``@Ghost`` decorator. Everything inside them is ghost,
+so their arguments, fields and local variables need no annotations. Predicates and IO operations are
+always ghost.
+```python
+@Ghost
+class Tracker:
+    def __init__(self) -> None:
+        Requires(MustTerminate(1))
+        Ensures(Acc(self.count))  # type: ignore
+        self.count = 0
+
+@Ghost
+def make_tracker() -> Tracker:
+    Requires(MustTerminate(2))
+    Ensures(Acc(Result().count))
+    return Tracker()
+```
+A ghost class may only inherit from other ghost classes, and a regular class only from regular ones. The
+``MustTerminate`` preconditions are needed because the statements of a ghost function are ghost code, and
+ghost code has to terminate; see the rules below.
+
+## Rules for ghost code
+
+The rules below all follow from the same requirement: erasing the ghost code must not change what the
+program does.
+
+* A ghost value must not be assigned to a regular target, and a regular function must not return one.
+  The other direction is allowed: assigning a regular value to a ghost target simply makes a copy of it
+  that only exists during verification.
+* Any expression that mentions a ghost value is ghost, including the result of indexing a regular
+  collection with a ghost index, and the result of calling a pure function with a ghost argument.
+* An assignment whose target is ghost is a ghost statement, as is an ``if`` or ``while`` statement whose
+  condition is ghost. All statements inside such a statement are ghost as well.
+* Ghost code must not call impure functions, since removing the call would remove its effect. Calling a
+  pure function is allowed and yields a ghost value. The same applies to the receiver of a call: an
+  impure method must not be called on a ghost receiver.
+* Ghost code must not ``return``, ``break``, ``continue`` or ``raise``, and must not use ``try`` or
+  ``with``, since that would change the control flow of the regular program.
+* A plain ``assert`` statement is executed at runtime and therefore must not mention ghost state; use the
+  ``Assert`` contract function instead.
+* Ghost code has to terminate, which is checked using [obligations](#obligation-contracts). A ghost
+  function that is called from a ghost statement therefore needs a ``Requires(MustTerminate(...))``
+  precondition.
+
+Pure functions whose bodies use specification constructs such as ``Forall``, ``Implies`` or ``Old`` have 
+to be declared ``@Ghost``as well. The same holds for a pure function that computes its result from ghost state:
+```python
+@Ghost
+@Pure
+def all_positive(l: List[int]) -> bool:
+    Requires(Acc(list_pred(l), 1/2))
+    return Forall(int, lambda i: Implies(0 <= i and i < len(l), l[i] > 0))
+```
+
+## Returning ghost and regular values
+
+A function may return a regular and a ghost value at once. Its return type then has to have the form
+``Tuple[T1, T2]``, where ``T1`` is a regular and ``T2`` a ghost type; the value has to be returned as a
+tuple of two elements, and callers have to immediately unpack it into a regular and a ghost target. If more than one
+regular or ghost value is returned, the respective values are grouped into a nested tuple, as in
+``Tuple[Tuple[int, bool], GInt]``.
+```python
+def counted_sum(l: List[int]) -> Tuple[int, GInt]:
+    Requires(Acc(list_pred(l), 1/2))
+    Ensures(Acc(list_pred(l), 1/2))
+    Ensures(Result()[1] == len(l))
+    total = 0
+    steps: GInt = 0
+    i = 0
+    while i < len(l):
+        Invariant(Acc(list_pred(l), 1/2) and 0 <= i and i <= len(l))
+        Invariant(steps == i)
+        total += l[i]
+        steps += 1
+        i += 1
+    return total, steps
+
+def client(l: List[int]) -> int:
+    Requires(Acc(list_pred(l), 1/2))
+    Ensures(Acc(list_pred(l), 1/2))
+    n: GInt = 0
+    s, n = counted_sum(l)
+    Assert(n == len(l))
+    return s
+```
+Extracting this program removes ``steps`` and ``n`` along with the specifications, so that
+``counted_sum`` returns a plain ``int``.
+
 
 # Finite blocking contracts
 
